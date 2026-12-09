@@ -53,12 +53,12 @@ func OpenSystem() (*CountersFds, error) {
 		// Try each PMU until one succeeds, because not all PMUs are available on all CPUs
 		for _, pmu := range pmus {
 			// use -1 for PID to specify that we want to monitor all PIDs on this CPU
-			lfd, lerr := openPerfEvent(pmu.pmuType, pmu.load, -1, int32(cpu))
+			lfd, lerr := openPerfEvent(pmu.pmuType, pmu.load, -1, int32(cpu), false)
 			if lerr != nil {
 				errs = append(errs, fmt.Sprintf("%s/mem-loads: %v", pmu.name, lerr))
 				continue
 			}
-			sfd, serr := openPerfEvent(pmu.pmuType, pmu.store, -1, int32(cpu))
+			sfd, serr := openPerfEvent(pmu.pmuType, pmu.store, -1, int32(cpu), false)
 			if serr != nil {
 				_ = unix.Close(lfd)
 				errs = append(errs, fmt.Sprintf("%s/mem-stores: %v", pmu.name, serr))
@@ -78,33 +78,47 @@ func OpenSystem() (*CountersFds, error) {
 	return c, nil
 }
 
-// OpenPID opens one load/store perfEvents per discovered PMU for the given process.
-// The kernel counts events that occur while the target process runs on cores
+// OpenPID opens one load/store perfEvents per discovered PMU for every thread of the
+// given process. perf_event_open follows a single thread, so each thread needs its own
+// counters. The kernel counts events that occur while the thread runs on cores
 // covered by each PMU.
+// The counters are opened with the inherit bit, so threads and child processes created
+// after OpenPID are counted too, through the counters of the thread that created them.
 func OpenPID(pid int) (*CountersFds, error) {
 	// Discover available PMUs (cpu_core, cpu_atom, etc.)
 	pmus, err := discoverPMUs()
 	if err != nil {
 		return nil, err
 	}
+	// List the threads of the process
+	tasks, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
+	if err != nil {
+		return nil, fmt.Errorf("listing threads of pid %d: %w", pid, err)
+	}
 
 	c := &CountersFds{}
 	var errs []string
-	for _, pmu := range pmus {
-		// use -1 for CPU to specify that we want to monitor this process on all CPUs
-		lfd, err := openPerfEvent(pmu.pmuType, pmu.load, int32(pid), -1)
+	for _, task := range tasks {
+		tid, err := strconv.Atoi(task.Name())
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("%s/mem-loads: %v", pmu.name, err))
 			continue
 		}
-		sfd, err := openPerfEvent(pmu.pmuType, pmu.store, int32(pid), -1)
-		if err != nil {
-			_ = unix.Close(lfd)
-			errs = append(errs, fmt.Sprintf("%s/mem-stores: %v", pmu.name, err))
-			continue
+		for _, pmu := range pmus {
+			// use -1 for CPU to specify that we want to monitor this thread on all CPUs
+			lfd, err := openPerfEvent(pmu.pmuType, pmu.load, int32(tid), -1, true)
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("tid %d %s/mem-loads: %v", tid, pmu.name, err))
+				continue
+			}
+			sfd, err := openPerfEvent(pmu.pmuType, pmu.store, int32(tid), -1, true)
+			if err != nil {
+				_ = unix.Close(lfd)
+				errs = append(errs, fmt.Sprintf("tid %d %s/mem-stores: %v", tid, pmu.name, err))
+				continue
+			}
+			c.loadFds = append(c.loadFds, lfd)
+			c.storeFds = append(c.storeFds, sfd)
 		}
-		c.loadFds = append(c.loadFds, lfd)
-		c.storeFds = append(c.storeFds, sfd)
 	}
 	if len(c.loadFds) == 0 {
 		return nil, fmt.Errorf("could not open mem-loads/mem-stores for pid %d: %s", pid, strings.Join(errs, "; "))
@@ -166,13 +180,17 @@ func (c *CountersFds) allFds() []int {
 
 // openPerfEvent opens a perf event file descriptor for the given PMU type and config
 // and specifying which PID or CPU the event should be linked to.
+// With inherit, threads and processes created by the target are counted too.
 // it returns the file descriptor
-func openPerfEvent(pmuType uint32, config uint64, pid, cpu int32) (int, error) {
+func openPerfEvent(pmuType uint32, config uint64, pid, cpu int32, inherit bool) (int, error) {
 	attr := &unix.PerfEventAttr{
 		Type:   pmuType,
 		Config: config,
 		Size:   uint32(unsafe.Sizeof(unix.PerfEventAttr{})),
 		Bits:   unix.PerfBitExcludeHv | unix.PerfBitExcludeIdle,
+	}
+	if inherit {
+		attr.Bits |= unix.PerfBitInherit
 	}
 	fd, err := unix.PerfEventOpen(attr, int(pid), int(cpu), -1, unix.PERF_FLAG_FD_CLOEXEC)
 	if err != nil {

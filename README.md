@@ -200,7 +200,7 @@ Measures RAM energy consumption based on memory load/store operations.
 
 | Method                |     Flag          |               Description                                                                                 |
 |-----------------------|-------------------|-----------------------------------------------------------------------------------------------------------|
-| **metrics** (default) | `-m ram:metrics`  | Uses `perf_event_open` to count hardware PMU events for memory loads and stores (per-CPU for system-wide, per-PID for process mode). Supports hybrid Intel architectures (`cpu_core` + `cpu_atom`). Computes energy: `E = loads * load_energy_nj + stores * store_energy_nj`. |
+| **metrics** (default) | `-m ram:metrics`  | Uses `perf_event_open` to count hardware PMU events for memory loads and stores (`mem-loads`/`mem-stores`; per-CPU for system-wide, per-thread with inherit for process mode, so every thread of the process is counted). Supports hybrid Intel architectures (`cpu_core` + `cpu_atom`). Computes energy: `E = loads * load_energy_nj + stores * store_energy_nj`. |
 | **rapl**              | `-m ram:rapl`     | Reads the Intel RAPL ram energy counter from `/sys/class/powercap`. In per-process mode, attributes the measured energy by the process's share of the memory accesses: `pid_energy = ram_energy * (pid_weighted / system_weighted)`, with `weighted = loads * load_energy_nj + stores * store_energy_nj`. |
 
 **Config:** `ram.json` — `load_energy_nj` (nJ per load), `store_energy_nj` (nJ per store). Falls back to defaults (6.6 nJ / 8.7 nJ) if missing.
