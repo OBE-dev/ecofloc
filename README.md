@@ -45,6 +45,7 @@ EcoFloc requires a GNU/Linux distribution with **Linux kernel 5.12 or higher** a
 |----------------|-----------------------------------------------------|
 | **Go 1.25+**   | Build the ecofloc binary                            |
 | **clang**      | Compile eBPF C programs (only needed for `make generate`) |
+| **llvm**       | Provides `llvm-strip`, used by `bpf2go` to strip the eBPF objects (only needed for `make generate`) |
 | **bpftool**    | Generate `vmlinux.h` BTF header (only needed once via `make vmlinux`) |
 | **libbpf-dev** | BPF helper headers (`bpf_helpers.h`, `bpf_tracing.h`, `bpf_core_read.h`) |
 
@@ -64,7 +65,7 @@ EcoFloc requires **root** privileges for most modules.
 ```bash
 # Debian-based distributions
 apt-get update
-apt-get install golang clang libbpf-dev linux-tools-common linux-tools-$(uname -r)
+apt-get install golang clang llvm libbpf-dev linux-tools-common linux-tools-$(uname -r)
 # For GPU support:
 apt-get install nvidia-smi
 ```
