@@ -9,8 +9,9 @@ import (
 	"ecofloc/core"
 	"ecofloc/modules/ram/ramfeatures"
 
-	// blank import triggers init() registration of the perf measurement method
+	// blank imports trigger init() registration of each measurement method
 	_ "ecofloc/modules/ram/perf_method"
+	_ "ecofloc/modules/ram/rapl_method"
 )
 
 // defaultFeatures is used when ram.json is missing or incomplete.
