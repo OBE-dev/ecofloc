@@ -40,6 +40,15 @@ struct disk_metrics {
 	__u64 cancelled_write_bytes;
 };
 
+/* Older kernels store the number of pages of a folio in _folio_nr_pages.
+   Recent kernels removed this field from struct folio, so writing
+   folio->_folio_nr_pages would not compile there. We declare the field in
+   our own struct instead; libbpf matches it to the running kernel's
+   struct folio when the program is loaded. */
+struct folio___folio_nr_pages {
+    unsigned int _folio_nr_pages;
+} __attribute__((preserve_access_index));
+
 /* folio layout of recent kernels: _folio_nr_pages replaced by _nr_pages */
 struct folio___nr_pages {
     unsigned int _nr_pages;
@@ -162,8 +171,8 @@ static __always_inline __u64 get_folio_bytes(struct folio *folio)
     unsigned long flags = read_page_flags(folio);
  
     if ((flags >> bpf_core_enum_value(enum pageflags, PG_head)) & 1) {
-        if (bpf_core_field_exists(folio->_folio_nr_pages))
-            nr_pages = BPF_CORE_READ(folio, _folio_nr_pages);
+        if (bpf_core_field_exists(((struct folio___folio_nr_pages *)folio)->_folio_nr_pages))
+            nr_pages = BPF_CORE_READ((struct folio___folio_nr_pages *)folio, _folio_nr_pages);
         else if (bpf_core_field_exists(((struct folio___nr_pages *)folio)->_nr_pages))
             nr_pages = BPF_CORE_READ((struct folio___nr_pages *)folio, _nr_pages);
     }
