@@ -5,7 +5,8 @@ import (
 
 	"ecofloc/core"
 
-	// blank import triggers init() registration of the nvidia-smi measurement method
+	// blank imports trigger init() registration of each method
+	_ "ecofloc/modules/gpu/intel_method"
 	_ "ecofloc/modules/gpu/smi_method"
 )
 
@@ -23,7 +24,7 @@ func init() {
 func GPUCreator(cfg core.Config) (core.Module, error) {
 	methodName := cfg.MeasurementMethods["gpu"]
 	if methodName == "" {
-		methodName = "smi" // nvidia-smi is the only supported GPU method for now
+		methodName = "smi" // nvidia-smi is the default GPU method, "intel" is used for Intel GPUs
 	}
 
 	creator, err := core.GetMethodCreator("gpu", methodName)
